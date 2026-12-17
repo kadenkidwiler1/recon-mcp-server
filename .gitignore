@@ -1,0 +1,18 @@
+# Local configuration and runtime output
+scope.json
+audit.jsonl
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+.env
+
+# Editors and OS
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+.DS_Store
