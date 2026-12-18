@@ -37,7 +37,6 @@ Each issue follows the same format:
 
 ## Key Takeaways
 
-If you only read one section, read this one.
 
 1. **Check which network a VM is attached to before anything else.** My biggest problem (issue 2) looked like a dozen different failures. The real cause was one wrong dropdown choice.
 2. **Make fixes permanent.** A fix I only typed into a terminal came back after every reboot (issues 2 and 5).
