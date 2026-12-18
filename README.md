@@ -77,8 +77,7 @@ The safety controls are enforced in the server code. They do not rely on the mod
 - [ProjectDiscovery httpx](https://github.com/projectdiscovery/httpx), installed as `httpx-toolkit` on Kali Linux
 - An MCP-compatible client, such as [Claude Code](https://claude.com/claude-code) or Claude Desktop
 
-> [!NOTE]
-> On Kali, ProjectDiscovery's httpx is packaged as `httpx-toolkit`. The plain `httpx` command on many systems is an unrelated Python HTTP client.
+
 
 ## Installation
 
