@@ -1,6 +1,6 @@
 # Lessons Learned
 
-This document records what went wrong while I built and set up the Recon MCP Server lab, how I tracked down each problem, and what fixed it. I kept the failures in on purpose. Working out *why* something broke taught me more than the parts that worked on the first try.
+This document records what went wrong as I attempted to build this project. I made sure to keep track of my mistakes and include them to not only help others set up the server, but show my chain of thought and ultimately what I learned from the process.
 
 Each issue follows the same format:
 
