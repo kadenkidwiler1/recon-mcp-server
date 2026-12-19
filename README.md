@@ -81,7 +81,7 @@ The safety controls are enforced in the server code. They do not rely on the mod
 | `medium` | Medium, high and critical |
 | `all` | Every severity, including informational and unknown |
 
-`nuclei_scan` takes a bare hostname or IP, not a URL. It checks the web ports listed under [httpx Probe](#httpx-probe) as well as the non-web services that nuclei has templates for, such as FTP and SMB. Against a Metasploitable 2 VM, `high` took about 3 minutes and `all` about 8. A scan that reaches the 10-minute limit returns the findings collected so far.
+`nuclei_scan` takes a bare hostname or IP, not a URL. It checks the web ports listed under [httpx Probe](#httpx-probe) as well as the non-web services that nuclei has templates for, such as FTP and SMB.  A scan that reaches the 10-minute limit returns the findings collected so far.
 
 > [!WARNING]
 > nuclei is more active than the other tools. Some templates confirm a vulnerability by sending a real exploit probe to the target. Run it only against systems you are authorized to test for vulnerabilities, not just to scan.
@@ -99,7 +99,7 @@ The scope gate checks the target, but nuclei templates can contain their own req
 
 These restrictions mostly rely on the tags template authors assign, so they reduce the risk but are not a guarantee. For strict isolation, run the server on a network that cannot reach out-of-scope hosts. The restrictions also mean the scan misses some issues, such as default passwords.
 
-Findings are leads to verify by hand. An empty result does not mean the host is secure.
+
 
 ## Requirements
 
