@@ -26,6 +26,30 @@ NMAP_PROFILES = {
 HTTPX_BIN = "httpx-toolkit"
 HTTPX_PORTS = "80,443,3000,5000,8000,8008,8080,8081,8180,8443,8888,9000,9090"
 
+# Each profile maps to the nuclei severities it runs.
+NUCLEI_PROFILES = {
+    "critical": "critical",
+    "high":     "high,critical",
+    "medium":   "medium,high,critical",
+    "all":      "info,low,medium,high,critical,unknown",
+}
+
+# The scope gate only sees the target, so anything that would make nuclei contact other
+# hosts, guess passwords or disrupt the target has to be switched off here.
+NUCLEI_SAFETY_ARGS = [
+    "-no-interactsh",          # no callbacks through a public out-of-band server
+    "-disable-redirects",      # a redirect could lead out of scope
+    "-disable-update-check",
+    "-exclude-type", "dns,whois,headless,code,file",
+    "-exclude-tags", ",".join([
+        "dos", "fuzz", "fuzzing", "intrusive",
+        "default-login", "bruteforce", "brute-force", "authenticated",  # credential guessing
+        "token", "token-spray", "osint", "proxy",                       # contact third parties
+    ]),
+    # These contact third parties too, but carry none of the tags above.
+    "-exclude-id", "intercom-identity-misconfiguration,azure-domain-tenant,google-gemini-key-exposure",
+]
+
 
 def load_scope() -> tuple[list[ipaddress._BaseNetwork], set[str]]:
     data = json.loads(SCOPE_FILE.read_text())
@@ -73,14 +97,31 @@ async def run(cmd: list[str]) -> str:
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
     )
+    chunks: list[bytes] = []
+
+    async def collect() -> None:
+        while chunk := await proc.stdout.read(65536):
+            chunks.append(chunk)
+        await proc.wait()
+
+    timed_out = False
     try:
-        out, _ = await asyncio.wait_for(proc.communicate(), timeout=TIMEOUT_S)
+        await asyncio.wait_for(collect(), timeout=TIMEOUT_S)
     except asyncio.TimeoutError:
-        proc.kill()
-        return f"[timed out after {TIMEOUT_S}s]"
-    text = out.decode(errors="replace")
+        timed_out = True
+    finally:
+        # Also reached if the client cancels the call: never leave a scan running.
+        if proc.returncode is None:
+            proc.kill()
+            await proc.wait()
+
+    text = b"".join(chunks).decode(errors="replace")
     if len(text) > MAX_OUTPUT:
         text = text[:MAX_OUTPUT] + f"\n[truncated, {len(text) - MAX_OUTPUT} chars omitted]"
+    if timed_out:
+        text += f"\n[timed out after {TIMEOUT_S}s, output may be incomplete]"
+    elif proc.returncode:
+        text += f"\n[{cmd[0]} exited with code {proc.returncode}]"
     return text
 
 
@@ -136,6 +177,43 @@ async def httpx_probe(target: str) -> str:
         "-silent", "-no-color", "-disable-update-check",
     ])
     return out if out.strip() else f"No web services found on ports {HTTPX_PORTS}."
+
+
+@mcp.tool()
+async def nuclei_scan(target: str, profile: str = "high") -> str:
+    """Check ONE in-scope host for known vulnerabilities and misconfigurations with nuclei.
+
+    target: a bare hostname or IP, not a URL. Common web ports are checked automatically.
+    profile: the severities to check, one of 'critical', 'high' (high and critical),
+             'medium' (medium and up), 'all' (every severity, including informational).
+    This sends real vulnerability checks and takes several minutes, so run nmap_scan and
+    httpx_probe first. Broader profiles take longer. Findings are leads to verify by hand,
+    not proof, and an empty result does not mean the host is secure.
+    """
+    args = {"target": target, "profile": profile}
+    if profile not in NUCLEI_PROFILES:
+        audit("nuclei_scan", args, False, "bad profile")
+        return f"Unknown profile. Choose from: {list(NUCLEI_PROFILES)}"
+
+    ok, reason = check_scope(target)
+    audit("nuclei_scan", args, ok, reason)
+    if not ok:
+        return f"BLOCKED: {reason}. Only targets in scope.json may be scanned."
+
+    if not shutil.which("nuclei"):
+        return "nuclei is not installed. Try: sudo apt install nuclei && nuclei -update-templates"
+
+    # Given a bare host, nuclei only looks for web services on 80 and 443, so list the others too.
+    host = target.strip()
+    url_host = f"[{host}]" if ":" in host else host
+    inputs = [host] + [f"{url_host}:{port}" for port in HTTPX_PORTS.split(",")]
+    out = await run([
+        "nuclei", "-target", ",".join(inputs), "-severity", NUCLEI_PROFILES[profile],
+        *NUCLEI_SAFETY_ARGS, "-silent", "-no-color", "-omit-raw",
+    ])
+    if "no templates provided" in out:
+        return "nuclei has no templates to run. Install them with: nuclei -update-templates"
+    return out if out.strip() else f"nuclei finished with no findings (profile: {profile})."
 
 
 if __name__ == "__main__":

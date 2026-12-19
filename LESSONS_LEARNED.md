@@ -30,6 +30,7 @@ Each issue follows the same format:
 - **Working with Claude Code**
   - [10. The model declined to write a vulnerability report](#10-the-model-declined-to-write-a-vulnerability-report)
   - [11. Adding the httpx tool](#11-adding-the-httpx-tool)
+  - [12. Adding the nuclei tool](#12-adding-the-nuclei-tool)
 - [What Doesn't Carry Over Between Machines](#what-doesnt-carry-over-between-machines)
 - [Scoping Decisions](#scoping-decisions)
 
@@ -335,6 +336,22 @@ It's fine to let an agent extend the server, as long as you confirm afterward th
 
 ---
 
+### 12. Adding the nuclei tool
+
+Claude Code also wrote this tool, and tested it against the Metasploitable VM.
+
+**Gotchas**
+- **The scope gate isn't enough on its own:** `check_scope` only checks the target. nuclei templates carry their own requests, and some contact other hosts. For example, the token templates send any secret they find to the service that issued it. The server excludes those templates and turns off redirects and out-of-band callbacks.
+- **A severity filter doesn't mean "recon only":** The first test run, limited to high and critical findings, guessed FTP, VNC, PostgreSQL and Tomcat passwords. Templates that guess credentials are now excluded.
+- **A bare IP misses web services:** Given only an IP address, nuclei looks for websites on ports 80 and 443. It would have skipped Tomcat on port 8180, so the server passes it the same port list that `httpx_probe` uses.
+- **Templates are a separate download:** Without them, nuclei exits with an error. The server detects this and says to run `nuclei -update-templates`.
+- **A timeout used to discard everything:** The shared `run()` function returned nothing but a timeout message. It now returns the output collected so far, and it stops the scan if the client cancels the call.
+
+**Takeaway**
+Before putting a new tool behind the scope gate, find out what it contacts besides its target.
+
+---
+
 ## What Doesn't Carry Over Between Machines
 
 These are intentionally left out of the repository and must be recreated on each new machine:
@@ -346,6 +363,7 @@ These are intentionally left out of the repository and must be recreated on each
 | Git credentials | Set up on each machine. |
 | `audit.jsonl` | Created automatically. It's a local log of what was run, not project source. |
 | `scope.json` | Update it if your lab uses different IP addresses. |
+| nuclei templates | Run `nuclei -update-templates`. |
 
 ---
 
@@ -353,6 +371,9 @@ These are intentionally left out of the repository and must be recreated on each
 
 **Recon tools first**
 I held off on tools that actively attack a target, such as Metasploit, hydra, and sqlmap. Keeping the server to reconnaissance for now lets me prove the scope gate and audit log work on lower-risk tools before anything more dangerous goes behind them.
+
+**nuclei, with restrictions**
+nuclei sits between reconnaissance and attack: some of its checks send a real exploit probe to confirm a vulnerability. I added it with the templates that guess credentials, disrupt the target or contact third parties excluded (see issue 12).
 
 **No Aircrack-ng**
 Aircrack-ng works on wireless radio traffic, not IP addresses, so the scope gate has nothing to check against. It also needs a physical wireless adapter in monitor mode, which a VM on a host-only network doesn't have.
